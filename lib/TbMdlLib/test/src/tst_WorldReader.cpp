@@ -1191,6 +1191,108 @@ TEST_CASE("WorldReader")
     CHECK(groupNode2->persistentId() == 22u);
   }
 
+  SECTION("Groups and layers with 64-bit IDs keep their children")
+  {
+    // IDs above 2^31 used to fail to parse on Windows, where long is 32 bits, and
+    // their children were moved to the default layer
+    const auto data = R"(
+{
+"classname" "worldspawn"
+}
+{
+"classname" "func_group"
+"_tb_type" "_tb_layer"
+"_tb_name" "Layer"
+"_tb_id" "7300000000000000100"
+}
+{
+"classname" "func_group"
+"_tb_type" "_tb_group"
+"_tb_name" "Group"
+"_tb_id" "3434808825105168234"
+"_tb_layer" "7300000000000000100"
+}
+{
+"classname" "func_group"
+"_tb_type" "_tb_group"
+"_tb_name" "Subgroup"
+"_tb_id" "7300000000000000003"
+"_tb_group" "3434808825105168234"
+}
+{
+"classname" "info_player_start"
+"origin" "0 0 0"
+"_tb_group" "3434808825105168234"
+}
+{
+"classname" "info_null"
+"origin" "0 0 0"
+"_tb_group" "7300000000000000003"
+}
+{
+"classname" "light"
+"origin" "0 0 0"
+"_tb_layer" "7300000000000000100"
+}
+)";
+
+    auto reader = WorldReader{data, mdl::MapFormat::Standard, {}};
+
+    auto worldResult = reader.read(worldBounds, status, taskManager);
+    REQUIRE(worldResult);
+    CHECK(status.countStatus(LogLevel::Warn) == 0u);
+
+    const auto& world = worldResult.value();
+    REQUIRE(world->childCount() == 2u);
+    CHECK(world->defaultLayer()->childCount() == 0u);
+
+    auto* layerNode = dynamic_cast<mdl::LayerNode*>(world->children().at(1));
+    REQUIRE(layerNode != nullptr);
+    CHECK(layerNode->persistentId() == 7300000000000000100u);
+    REQUIRE(layerNode->childCount() == 2u);
+
+    auto* groupNode = dynamic_cast<mdl::GroupNode*>(layerNode->children().front());
+    REQUIRE(groupNode != nullptr);
+    CHECK(groupNode->persistentId() == 3434808825105168234u);
+    CHECK(dynamic_cast<mdl::EntityNode*>(layerNode->children().back()) != nullptr);
+    REQUIRE(groupNode->childCount() == 2u);
+
+    auto* subgroupNode = dynamic_cast<mdl::GroupNode*>(groupNode->children().front());
+    REQUIRE(subgroupNode != nullptr);
+    CHECK(subgroupNode->persistentId() == 7300000000000000003u);
+    CHECK(dynamic_cast<mdl::EntityNode*>(groupNode->children().back()) != nullptr);
+    CHECK(subgroupNode->childCount() == 1u);
+  }
+
+  SECTION("Group and layer IDs that are negative or too large go to the default layer")
+  {
+    const auto data = R"(
+{
+"classname" "worldspawn"
+}
+{
+"classname" "info_player_start"
+"origin" "0 0 0"
+"_tb_group" "18446744073709551616"
+}
+{
+"classname" "light"
+"origin" "0 0 0"
+"_tb_layer" "-1"
+}
+)";
+
+    auto reader = WorldReader{data, mdl::MapFormat::Standard, {}};
+
+    auto worldResult = reader.read(worldBounds, status, taskManager);
+    REQUIRE(worldResult);
+    CHECK(status.countStatus(LogLevel::Warn) == 2u);
+
+    const auto& world = worldResult.value();
+    CHECK(world->childCount() == 1u);
+    CHECK(world->defaultLayer()->childCount() == 2u);
+  }
+
   SECTION("Brush primitive")
   {
     const auto data = R"(

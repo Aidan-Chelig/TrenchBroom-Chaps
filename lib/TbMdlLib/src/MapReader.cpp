@@ -304,11 +304,10 @@ std::optional<ContainerInfo> extractContainerInfo(
         findEntityPropertyOrDefault(properties, EntityPropertyKeys::TbLayer);
       !kdl::str_is_blank(parentLayerIdStr))
   {
-    if (const auto rawParentLayerId = kdl::str_to_long(parentLayerIdStr);
-        rawParentLayerId && *rawParentLayerId >= 0)
+    // IDs are 64-bit (see IdType): long is only 32 bits on Windows, so parse as size_t
+    if (const auto parentLayerId = kdl::str_to_size(parentLayerIdStr))
     {
-      const auto parentLayerId = static_cast<IdType>(*rawParentLayerId);
-      return ContainerInfo{ContainerType::Layer, parentLayerId};
+      return ContainerInfo{ContainerType::Layer, *parentLayerId};
     }
 
     nodeIssues.emplace_back(InvalidContainerId{ContainerType::Layer, parentLayerIdStr});
@@ -317,11 +316,9 @@ std::optional<ContainerInfo> extractContainerInfo(
              findEntityPropertyOrDefault(properties, EntityPropertyKeys::TbGroup);
            !kdl::str_is_blank(parentGroupIdStr))
   {
-    if (const auto rawParentGroupId = kdl::str_to_long(parentGroupIdStr);
-        rawParentGroupId && *rawParentGroupId >= 0)
+    if (const auto parentGroupId = kdl::str_to_size(parentGroupIdStr))
     {
-      const auto parentGroupId = static_cast<IdType>(*rawParentGroupId);
-      return ContainerInfo{ContainerType::Group, parentGroupId};
+      return ContainerInfo{ContainerType::Group, *parentGroupId};
     }
 
     nodeIssues.emplace_back(InvalidContainerId{ContainerType::Group, parentGroupIdStr});
